@@ -127,26 +127,26 @@
           const planNaisei = calcPlan(true);  // 内政優先
           const planGunji = calcPlan(false);  // 軍事優先
 
-          // 表示用のHTML生成関数
+          // 表示用のHTML生成関数（500 → 2000 → 10000 の順に表示）
           const renderPlanHTML = (planTitle, plan) => {
-            const hasNaisei = (plan.n10000 > 0 || plan.n2000 > 0 || plan.n500 > 0);
-            const hasGunji = (plan.g10000 > 0 || plan.g2000 > 0 || plan.g500 > 0);
+            const hasNaisei = (plan.n500 > 0 || plan.n2000 > 0 || plan.n10000 > 0);
+            const hasGunji = (plan.g500 > 0 || plan.g2000 > 0 || plan.g10000 > 0);
 
             let html = `<div class="pattern-box">`;
             html += `<div class="pattern-title">${planTitle}</div>`;
 
             if (hasNaisei) {
               html += `<div class="sub-title">【内政】</div>`;
-              if (plan.n10000 > 0) html += `・10000pt ✕ ${plan.n10000} 個<br>`;
-              if (plan.n2000 > 0) html += `・2000pt ✕ ${plan.n2000} 個<br>`;
               if (plan.n500 > 0) html += `・500pt ✕ ${plan.n500} 個<br>`;
+              if (plan.n2000 > 0) html += `・2000pt ✕ ${plan.n2000} 個<br>`;
+              if (plan.n10000 > 0) html += `・10000pt ✕ ${plan.n10000} 個<br>`;
             }
 
             if (hasGunji) {
               html += `<div class="sub-title">【軍事】</div>`;
-              if (plan.g10000 > 0) html += `・10000pt ✕ ${plan.g10000} 個<br>`;
-              if (plan.g2000 > 0) html += `・2000pt ✕ ${plan.g2000} 個<br>`;
               if (plan.g500 > 0) html += `・500pt ✕ ${plan.g500} 個<br>`;
+              if (plan.g2000 > 0) html += `・2000pt ✕ ${plan.g2000} 個<br>`;
+              if (plan.g10000 > 0) html += `・10000pt ✕ ${plan.g10000} 個<br>`;
             }
 
             html += `</div>`;
@@ -156,7 +156,7 @@
           msg += `<div class="advice">`;
           msg += renderPlanHTML("🟢 内政優先パターン", planNaisei);
           msg += renderPlanHTML("🔴 軍事優先パターン", planGunji);
-          msg += `<br>省エネ達成派はこんな感じにするとちょーどいい感じ！<br>ランキングを目指すなら全ツッパだ！</div>`;
+          msg += `<br>省エネ達成派はこんな感じにするとちよーどいい感じ！<br>ランキングを目指すなら全ツッパだ！</div>`;
         }
 
         resultDiv.className = 'pass';
