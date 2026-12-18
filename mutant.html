@@ -23,6 +23,7 @@
     .pattern-box { background: rgba(255,255,255,0.8); border: 1px solid #BCE8C1; border-radius: 6px; padding: 10px; margin-top: 10px; }
     .pattern-title { font-weight: bold; color: #155724; border-bottom: 1px dashed #28a745; padding-bottom: 4px; margin-bottom: 6px; }
     .sub-title { font-weight: bold; margin-top: 6px; font-size: 0.95em; }
+    .warn { color: #856404; font-size: 0.85em; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -74,7 +75,7 @@
       const getValue = (id) => {
         const val = document.getElementById(id).value;
         const num = Number(val);
-        return isNaN(num) || num < 0 ? 0 : num;
+        return isNaN(num) || num < 0 ? 0 : Math.floor(num);
       };
 
       const currentScore = getValue('current_score');
@@ -101,77 +102,97 @@
         const needFromItems = Math.max(0, targetScore - currentScore);
 
         if (totalScore > targetScore && needFromItems > 0) {
-          // --- 計算関数 (オーバーを抑えつつ小さいptで埋め直す) ---
+          const stock = {
+            n500, n2000, n10000,
+            g500, g2000, g10000
+          };
+
           const calcPlan = (isNaiseiFirst) => {
             let needScore = needFromItems;
-            const res = { n10000: 0, n2000: 0, n500: 0, g10000: 0, g2000: 0, g500: 0 };
+            const res = { n500: 0, n2000: 0, n10000: 0, g500: 0, g2000: 0, g10000: 0 };
+            const factions = isNaiseiFirst ? ['n', 'g'] : ['g', 'n'];
 
-            const takeFloor = (faction, denom, scorePerUnit, maxCount) => {
-              if (needScore <= 0 || maxCount <= 0) return;
+            const takeFloor = (faction, denom, scorePerUnit) => {
+              if (needScore <= 0) return;
+              const key = faction + denom;
+              const maxCount = stock[key];
+              if (maxCount <= 0) return;
               const count = Math.min(maxCount, Math.floor(needScore / scorePerUnit));
               if (count > 0) {
-                res[faction + denom] += count;
+                res[key] += count;
                 needScore -= count * scorePerUnit;
               }
             };
 
-            const order = isNaiseiFirst ? ['n', 'g'] : ['g', 'n'];
-
-            // 1. まずオーバーしない範囲で大きいptから埋める
-            for (const f of order) takeFloor(f, 10000, 2000, f === 'n' ? n10000 : g10000);
-            for (const f of order) takeFloor(f, 2000, 400, f === 'n' ? n2000 : g2000);
-            for (const f of order) takeFloor(f, 500, 100, f === 'n' ? n500 : g500);
-
-            // 2. 端数が残ったら、小さいpt（500 → 2000 → 10000）の順で1個足して到達させる
-            const tryCoverOne = (denom, scorePerUnit) => {
-              if (needScore <= 0) return true;
-              for (const f of order) {
-                const key = f + denom;
-                const avail = (f === 'n' ? (denom === 10000 ? n10000 : denom === 2000 ? n2000 : n500)
-                                         : (denom === 10000 ? g10000 : denom === 2000 ? g2000 : g500)) - res[key];
-                if (avail > 0 && scorePerUnit >= needScore) {
-                  res[key] += 1;
-                  needScore = 0;
-                  return true;
-                }
-              }
-              return false;
-            };
-
-            if (!tryCoverOne(500, 100)) {
-              if (!tryCoverOne(2000, 400)) {
-                tryCoverOne(10000, 2000);
+            // 1. 所持数の範囲内で、オーバーしないように大きいptから埋める
+            for (const denom of [10000, 2000, 500]) {
+              const scorePerUnit = denom === 10000 ? 2000 : denom === 2000 ? 400 : 100;
+              for (const f of factions) {
+                takeFloor(f, denom, scorePerUnit);
               }
             }
 
-            return res;
+            // 2. 端数が残ったら、所持しているアイテムの中から不足分を埋める1個を足す
+            const candidates = [
+              { denom: 500, score: 100 },
+              { denom: 2000, score: 400 },
+              { denom: 10000, score: 2000 }
+            ];
+
+            while (needScore > 0) {
+              let added = false;
+              for (const c of candidates) {
+                for (const f of factions) {
+                  const key = f + c.denom;
+                  if (stock[key] - res[key] > 0) {
+                    res[key] += 1;
+                    needScore = Math.max(0, needScore - c.score);
+                    added = true;
+                    break;
+                  }
+                }
+                if (added) break;
+              }
+              if (!added) break; // 所持アイテムを使い切っても届かない場合
+            }
+
+            const gainedScore =
+              (res.n500 + res.g500) * 100 +
+              (res.n2000 + res.g2000) * 400 +
+              (res.n10000 + res.g10000) * 2000;
+
+            return { res, gainedScore, reached: currentScore + gainedScore >= targetScore };
           };
 
-          const planNaisei = calcPlan(true);  // 内政優先
-          const planGunji = calcPlan(false);  // 軍事優先
+          const planNaisei = calcPlan(true);
+          const planGunji = calcPlan(false);
 
-          // 表示用のHTML生成関数（500 → 2000 → 10000 の順に表示）
-          const renderPlanHTML = (planTitle, plan) => {
-            const hasNaisei = (plan.n500 > 0 || plan.n2000 > 0 || plan.n10000 > 0);
-            const hasGunji = (plan.g500 > 0 || plan.g2000 > 0 || plan.g10000 > 0);
+          const renderPlanHTML = (planTitle, planData) => {
+            const { res, gainedScore, reached } = planData;
+            const hasNaisei = (res.n500 > 0 || res.n2000 > 0 || res.n10000 > 0);
+            const hasGunji = (res.g500 > 0 || res.g2000 > 0 || res.g10000 > 0);
 
             let html = `<div class="pattern-box">`;
             html += `<div class="pattern-title">${planTitle}</div>`;
 
             if (hasNaisei) {
               html += `<div class="sub-title">【内政】</div>`;
-              if (plan.n500 > 0) html += `・500pt ✕ ${plan.n500} 個<br>`;
-              if (plan.n2000 > 0) html += `・2000pt ✕ ${plan.n2000} 個<br>`;
-              if (plan.n10000 > 0) html += `・10000pt ✕ ${plan.n10000} 個<br>`;
+              if (res.n500 > 0) html += `・500pt ✕ ${res.n500} 個<br>`;
+              if (res.n2000 > 0) html += `・2000pt ✕ ${res.n2000} 個<br>`;
+              if (res.n10000 > 0) html += `・10000pt ✕ ${res.n10000} 個<br>`;
             }
 
             if (hasGunji) {
               html += `<div class="sub-title">【軍事】</div>`;
-              if (plan.g500 > 0) html += `・500pt ✕ ${plan.g500} 個<br>`;
-              if (plan.g2000 > 0) html += `・2000pt ✕ ${plan.g2000} 個<br>`;
-              if (plan.g10000 > 0) html += `・10000pt ✕ ${plan.g10000} 個<br>`;
+              if (res.g500 > 0) html += `・500pt ✕ ${res.g500} 個<br>`;
+              if (res.g2000 > 0) html += `・2000pt ✕ ${res.g2000} 個<br>`;
+              if (res.g10000 > 0) html += `・10000pt ✕ ${res.g10000} 個<br>`;
             }
 
+            const finalScore = currentScore + gainedScore;
+            html += `<div class="warn">到達見込み: ${finalScore.toLocaleString()} 点`;
+            if (!reached) html += `（目標未達・所持数不足）`;
+            html += `</div>`;
             html += `</div>`;
             return html;
           };
@@ -187,7 +208,7 @@
 
       } else {
         const diffScore = targetScore - totalScore;
-        const diffPt = diffScore * 5; // 100pt=20点 (1点=5pt 換算)
+        const diffPt = diffScore * 5;
         resultDiv.className = 'fail';
         resultDiv.innerHTML = `合計: ${totalScore.toLocaleString()} 点<br>到達していません（あと ${diffPt.toLocaleString()} pt必要）`;
       }
