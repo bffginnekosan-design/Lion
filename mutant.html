@@ -8,6 +8,7 @@
     body { font-family: sans-serif; max-width: 450px; margin: 20px auto; padding: 15px; font-size: 18px; }
     h2 { font-size: 1.4em; }
     .section-title { font-weight: bold; font-size: 1.25em; margin-top: 20px; margin-bottom: 12px; padding-bottom: 6px; }
+    .title-current { color: #495057; border-bottom: 3px solid #495057; }
     .title-naisei { color: #28a745; border-bottom: 3px solid #28a745; }
     .title-gunji { color: #dc3545; border-bottom: 3px solid #dc3545; }
     .input-group { margin-bottom: 16px; }
@@ -27,6 +28,13 @@
 <body>
 
   <h2>獅子奮迅 ミュータント</h2>
+
+  <!-- 現在のポイント -->
+  <div class="section-title title-current">現在のポイント</div>
+  <div class="input-group">
+    <label for="current_score">所持ポイント</label>
+    <input type="number" id="current_score" placeholder="0" min="0">
+  </div>
 
   <!-- 内政 -->
   <div class="section-title title-naisei">内政</div>
@@ -67,8 +75,10 @@
       const getValue = (id) => {
         const val = document.getElementById(id).value;
         const num = Number(val);
-        return isNaN(num) ? 0 : num;
+        return isNaN(num) || num < 0 ? 0 : num;
       };
+
+      const currentScore = getValue('current_score');
 
       const n500 = getValue('naisei_500');
       const n2000 = getValue('naisei_2000');
@@ -78,47 +88,61 @@
       const g2000 = getValue('gunji_2000');
       const g10000 = getValue('gunji_10000');
 
-      const totalScore = ((n500 + g500) * 100) + 
-                         ((n2000 + g2000) * 400) + 
-                         ((n10000 + g10000) * 2000);
-      
+      const itemScore = ((n500 + g500) * 100) +
+                        ((n2000 + g2000) * 400) +
+                        ((n10000 + g10000) * 2000);
+
+      const totalScore = currentScore + itemScore;
       const targetScore = 625000;
       const resultDiv = document.getElementById('result');
 
       if (totalScore >= targetScore) {
         let msg = `合計: ${totalScore.toLocaleString()} 点<br>625,000点に到達しています！`;
 
-        if (totalScore > targetScore) {
-          // --- 計算関数 (優先順位を受け取って必要数を返す) ---
+        const needFromItems = Math.max(0, targetScore - currentScore);
+
+        if (totalScore > targetScore && needFromItems > 0) {
+          // --- 計算関数 (オーバーを抑えつつ小さいptで埋め直す) ---
           const calcPlan = (isNaiseiFirst) => {
-            let needScore = targetScore;
-            let res = { n10000: 0, n2000: 0, n500: 0, g10000: 0, g2000: 0, g500: 0 };
+            let needScore = needFromItems;
+            const res = { n10000: 0, n2000: 0, n500: 0, g10000: 0, g2000: 0, g500: 0 };
 
-            // 10000pt (2000点)
-            if (isNaiseiFirst) {
-              if (needScore > 0 && n10000 > 0) { res.n10000 = Math.min(n10000, Math.ceil(needScore / 2000)); needScore -= res.n10000 * 2000; }
-              if (needScore > 0 && g10000 > 0) { res.g10000 = Math.min(g10000, Math.ceil(needScore / 2000)); needScore -= res.g10000 * 2000; }
-            } else {
-              if (needScore > 0 && g10000 > 0) { res.g10000 = Math.min(g10000, Math.ceil(needScore / 2000)); needScore -= res.g10000 * 2000; }
-              if (needScore > 0 && n10000 > 0) { res.n10000 = Math.min(n10000, Math.ceil(needScore / 2000)); needScore -= res.n10000 * 2000; }
-            }
+            const takeFloor = (faction, denom, scorePerUnit, maxCount) => {
+              if (needScore <= 0 || maxCount <= 0) return;
+              const count = Math.min(maxCount, Math.floor(needScore / scorePerUnit));
+              if (count > 0) {
+                res[faction + denom] += count;
+                needScore -= count * scorePerUnit;
+              }
+            };
 
-            // 2000pt (400点)
-            if (isNaiseiFirst) {
-              if (needScore > 0 && n2000 > 0) { res.n2000 = Math.min(n2000, Math.ceil(needScore / 400)); needScore -= res.n2000 * 400; }
-              if (needScore > 0 && g2000 > 0) { res.g2000 = Math.min(g2000, Math.ceil(needScore / 400)); needScore -= res.g2000 * 400; }
-            } else {
-              if (needScore > 0 && g2000 > 0) { res.g2000 = Math.min(g2000, Math.ceil(needScore / 400)); needScore -= res.g2000 * 400; }
-              if (needScore > 0 && n2000 > 0) { res.n2000 = Math.min(n2000, Math.ceil(needScore / 400)); needScore -= res.n2000 * 400; }
-            }
+            const order = isNaiseiFirst ? ['n', 'g'] : ['g', 'n'];
 
-            // 500pt (100点)
-            if (isNaiseiFirst) {
-              if (needScore > 0 && n500 > 0) { res.n500 = Math.min(n500, Math.ceil(needScore / 100)); needScore -= res.n500 * 100; }
-              if (needScore > 0 && g500 > 0) { res.g500 = Math.min(g500, Math.ceil(needScore / 100)); needScore -= res.g500 * 100; }
-            } else {
-              if (needScore > 0 && g500 > 0) { res.g500 = Math.min(g500, Math.ceil(needScore / 100)); needScore -= res.g500 * 100; }
-              if (needScore > 0 && n500 > 0) { res.n500 = Math.min(n500, Math.ceil(needScore / 100)); needScore -= res.n500 * 100; }
+            // 1. まずオーバーしない範囲で大きいptから埋める
+            for (const f of order) takeFloor(f, 10000, 2000, f === 'n' ? n10000 : g10000);
+            for (const f of order) takeFloor(f, 2000, 400, f === 'n' ? n2000 : g2000);
+            for (const f of order) takeFloor(f, 500, 100, f === 'n' ? n500 : g500);
+
+            // 2. 端数が残ったら、小さいpt（500 → 2000 → 10000）の順で1個足して到達させる
+            const tryCoverOne = (denom, scorePerUnit) => {
+              if (needScore <= 0) return true;
+              for (const f of order) {
+                const key = f + denom;
+                const avail = (f === 'n' ? (denom === 10000 ? n10000 : denom === 2000 ? n2000 : n500)
+                                         : (denom === 10000 ? g10000 : denom === 2000 ? g2000 : g500)) - res[key];
+                if (avail > 0 && scorePerUnit >= needScore) {
+                  res[key] += 1;
+                  needScore = 0;
+                  return true;
+                }
+              }
+              return false;
+            };
+
+            if (!tryCoverOne(500, 100)) {
+              if (!tryCoverOne(2000, 400)) {
+                tryCoverOne(10000, 2000);
+              }
             }
 
             return res;
